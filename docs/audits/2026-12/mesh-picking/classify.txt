@@ -1,0 +1,8 @@
+steps=1 view=vertical rays=1465 1x_only=0 2x_only=0 different_ids=0 total=0
+face=28 test=3 1x=79 2x=78
+face=427 test=4 1x=278 2x=-1
+steps=1 view=camera rays=1465 1x_only=88 2x_only=0 different_ids=13 total=101
+steps=360 view=vertical rays=1465 1x_only=0 2x_only=0 different_ids=0 total=0
+face=28 test=3 1x=78 2x=78
+face=427 test=4 1x=277 2x=277
+steps=360 view=camera rays=1465 1x_only=94 2x_only=0 different_ids=12 total=106

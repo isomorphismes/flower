@@ -1,0 +1,3 @@
+# Flower
+
+Use the [reviewed source](https://github.com/isomorphismes/flower/tree/8d9e15f4219cb6ebc510989d5c3da02c5287e466) as the build directory. Compile `src/flower.c`, `src/flower_mesh.c` and the chosen probe with GCC 14.2 using `-DNDEBUG -std=c11 -Isrc` and link `-lm`. Use `-O3` for one_ray.c and `-O2` for classify.c. Run the resulting binaries with no arguments. Exit 1 indicates the reported discrepancy, 0 agreement, and 2 a setup problem. The projected ray is a recorded input. The probe calls the picker and hold transition, without a window or phone. The tests concentrate on marked triangle points.

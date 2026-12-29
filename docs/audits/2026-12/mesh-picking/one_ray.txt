@@ -1,0 +1,4 @@
+direct density=1 node=278 steps=2 growth278=0.000583333313
+direct density=2 node=-1 steps=1 growth278=0
+fractional-screen density=1 node=278 steps=2 growth278=0.000583333313
+fractional-screen density=2 node=-1 steps=1 growth278=0
