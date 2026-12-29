@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: isomorphisms/catfood
-          ref: 27b315f33ef1c4f8065f11d44ef5e1f580a4e34d
+          ref: 6c46d48a747a47757a77e0e1c5aec0324797babc
           path: fp/catfood
           persist-credentials: false
       - name: Check out checked Ithon frontend
@@ -63,9 +63,11 @@ jobs:
           persist-credentials: false
       - name: Open source-bound FP job
         run: python3 fp/scripts/run-pipeline geometry-followups-open
-      - name: Build pinned Grease for the host fixtures before compiling ICK
+      - name: Build and verify the Grease host fixture before compiling ICK
         id: geometry_grease
-        uses: isomorphisms/ai-ci/grease-fixtures@76983db8e89eba874189baccad90c4aaca5cf6fd
+        uses: isomorphisms/ai-ci/dependency-preflight/grease-source@89a78eb20878ec1cdafa37335673c735bbb9b296
+        with:
+          catfood: fp/catfood
       - name: Acquire and qualify ICK
         id: ick
         uses: isomorphisms/ai-ci/ick-host@4ea071a96239f3a29ca6d98454feb59947d87cfe
