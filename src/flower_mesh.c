@@ -107,15 +107,15 @@ static FlowerHit material_hit(const FlowerSurfaceTriangle *face,int rings,int sl
         .distance=(float)distance,.point=add(origin,scale(direction,(float)distance)),.node=(uint16_t)node};
 }
 FlowerHit flower_mesh_pick(const FlowerMesh *mesh,FlowerPoint origin,FlowerPoint direction) {
-    double best=DBL_MAX; int face=-1;
-    for (int i=0;i<mesh->triangle_count;i++) {
-        double distance,u,v;
-        if (!intersect(mesh->position+i*3,origin,direction,&distance,&u,&v)) continue;
-        int parent=mesh->parent[i];
-        if (distance<best-1e-6 || (fabs(distance-best)<=1e-6 && (face<0 || parent<face))) { best=distance; face=parent; }
+    /* Subdivision rounds midpoint coordinates. A display child can miss
+       an oblique ray which intersects its material parent. Use the cache
+       of canonical triangles directly, in the same order as flower_pick. */
+    FlowerHit best={.distance=FLT_MAX};
+    for (int face=0;face<mesh->surface_count;face++) {
+        FlowerHit hit=material_hit(&mesh->surface[face],mesh->rings,mesh->slices,origin,direction);
+        if (hit.hit && hit.distance<best.distance-1e-6f) best=hit;
     }
-    if (face<0) return (FlowerHit){0};
-    return material_hit(&mesh->surface[face],mesh->rings,mesh->slices,origin,direction);
+    return best;
 }
 FlowerHit flower_pick(const Flower *flower,FlowerPoint origin,FlowerPoint direction) {
     FlowerHit best={.distance=FLT_MAX};

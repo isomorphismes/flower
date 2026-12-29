@@ -39,6 +39,14 @@ typedef struct {
     double remainder;
 } FlowerHold;
 
+/* A first DOWN and a final UP delimit a gesture even between two frames.
+ * Secondary contacts cannot restart a cancelled or released stroke. */
+typedef enum { FLOWER_FIRST, FLOWER_JOIN, FLOWER_LEAVE, FLOWER_LAST, FLOWER_CANCEL } FlowerTransition;
+typedef struct { FlowerTransition transition; int id; float x,y; } FlowerEvent;
+typedef struct { FlowerEvent events[32]; int used; } FlowerQueue;
+void flower_enqueue(FlowerQueue *queue, FlowerEvent event);
+void flower_transition(FlowerHold *hold, FlowerEvent event);
+
 void flower_init(Flower *flower);
 bool flower_net_init(FlowerNet *net, int rings, int slices);
 bool flower_net_hops(const FlowerNet *net, int seed, int radius, int16_t *distance);

@@ -114,15 +114,35 @@ bool flower_diagram_update(FlowerDiagram *diagram, const FlowerNet *net) {
     free(rgba);
     return ready;
 }
-void flower_diagram_draw(const FlowerDiagram *diagram) {
+/* Keep the subpixel construction diagram flat. Overlay the actual deformed
+ * ring and spoke at the selected stable ID, orthographically tilted so the
+ * height change remains visible. The cached chart stays display-neutral. */
+static Vector2 projected(FlowerPoint p, int x, int y) {
+    return (Vector2){x+96+39*p.x,y+96+39*(0.82f*p.z-0.57f*p.y)};
+}
+void flower_diagram_draw(const FlowerDiagram *diagram, const Flower *flower, int selected) {
     if (!diagram || !diagram->enabled || !diagram->texture.id) return;
     int x = GetScreenWidth() - DIAGRAM_SIDE - 18;
     if (x < 12) x = 12;
     int y = FLOWER_DIAGRAM_TOP;
     DrawTexture(diagram->texture, x, y, WHITE);
     DrawRectangleLines(x-1, y-1, DIAGRAM_SIDE+2, DIAGRAM_SIDE+2, GRAY);
-    DrawText(diagram->model == FLOWER_CURVE_3X3
-                 ? "NET round 8 - flat 2D / 3x3"
-                 : "NET round 8 - flat 2D / 5x5",
-             x, y+DIAGRAM_SIDE+6, 13, LIGHTGRAY);
+    if (selected>=0 && selected<flower->net.node_count) {
+        int ring=flower->net.ring[selected], slice=flower->net.slice[selected];
+        int count=flower->net.slices;
+        const FlowerPoint *p=flower->skin.position;
+        BeginScissorMode(x,y,DIAGRAM_SIDE,DIAGRAM_SIDE);
+        for (int s=0;s<count;s++)
+            DrawLineEx(projected(p[ring*count+s],x,y),
+                       projected(p[ring*count+(s+1)%count],x,y),2,MAROON);
+        for (int r=0;r<flower->net.rings;r++)
+            DrawLineEx(projected(p[r*count+slice],x,y),
+                       projected(p[(r+1)*count+slice],x,y),2,(Color){0,126,138,255});
+        DrawCircleV(projected(p[selected],x,y),4,ORANGE);
+        EndScissorMode();
+        DrawText(TextFormat("Node %d   growth %.3f",selected,flower->skin.growth[selected]),
+                 x,y+DIAGRAM_SIDE+6,13,LIGHTGRAY);
+    } else {
+        DrawText("Hold a point to trace it",x,y+DIAGRAM_SIDE+6,13,LIGHTGRAY);
+    }
 }

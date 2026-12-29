@@ -15,6 +15,6 @@ void flower_diagram_init(FlowerDiagram *diagram);
 void flower_diagram_toggle(FlowerDiagram *diagram);
 void flower_diagram_cycle_sampling(FlowerDiagram *diagram);
 bool flower_diagram_update(FlowerDiagram *diagram, const FlowerNet *net);
-void flower_diagram_draw(const FlowerDiagram *diagram);
+void flower_diagram_draw(const FlowerDiagram *diagram, const Flower *flower, int selected);
 void flower_diagram_free(FlowerDiagram *diagram);
 #endif
