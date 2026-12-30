@@ -14,7 +14,58 @@ static void press(int id) { CHECK(flower_hold_begin(&hold,id,true,true,hit)); }
 static void frame(int id, bool down, double seconds) { flower_hold_frame(&flower,&hold,id,down,true,hit,seconds); }
 static void frozen(void) { CHECK(memcmp(&flower,&saved,sizeof(flower))==0); }
 
+static void oblique_material_pick(void) {
+    FlowerPoint origin={0,2.8f,3.2f};
+    FlowerPoint ray={-0x1.2406eap-4f,-0x1.6ccacep-1f,-0x1.65679ep-1f};
+    reset();
+    FlowerHit initial={.hit=true,.node=512,.radial=.5f};
+    CHECK(flower_hold_begin(&hold,7,true,true,initial));
+    CHECK(flower_hold_frame(&flower,&hold,7,true,true,initial,FLOWER_STEP));
+    saved=flower;
+    FlowerHit direct=flower_pick(&flower,origin,ray);
+    CHECK(direct.hit && direct.node==278);
+    for (int density=1;density<=2;density++) {
+        FlowerMesh mesh={0};
+        flower=saved;
+        CHECK(flower_mesh_build(&flower,density,&mesh));
+        FlowerHit selected=flower_mesh_pick(&mesh,origin,ray);
+        CHECK(selected.hit && selected.node==direct.node);
+        CHECK(flower_hold_frame(&flower,&hold,7,true,true,selected,FLOWER_STEP));
+        CHECK(flower.skin.growth[278]>saved.skin.growth[278]);
+        if (density==1) reference=flower;
+        else CHECK(!memcmp(&flower,&reference,sizeof(flower)));
+        flower_mesh_free(&mesh);
+    }
+    puts("PASS oblique pick and identical resulting growth at both densities");
+}
+static void native_edges(void) {
+    FlowerQueue queue={0};
+    reset(); press(7); frame(7,true,FLOWER_STEP*.75);
+    flower_enqueue(&queue,(FlowerEvent){.transition=FLOWER_LAST,.id=7});
+    flower_enqueue(&queue,(FlowerEvent){.transition=FLOWER_FIRST,.id=7});
+    CHECK(queue.used==2);
+    for (int i=0;i<queue.used;i++) flower_transition(&hold,queue.events[i]);
+    press(7); frame(7,true,FLOWER_STEP*.5);
+    CHECK(!flower.skin.steps);
+    frame(7,true,FLOWER_STEP*.5); CHECK(flower.skin.steps==1);
+    flower_transition(&hold,(FlowerEvent){.transition=FLOWER_JOIN,.id=9});
+    flower_transition(&hold,(FlowerEvent){.transition=FLOWER_LEAVE,.id=7});
+    saved=flower; frame(9,true,FLOWER_STEP); frozen();
+    CHECK(!flower_hold_begin(&hold,9,true,true,hit));
+    flower_enqueue(&queue,(FlowerEvent){.transition=FLOWER_CANCEL});
+    CHECK(queue.used==1); flower_transition(&hold,queue.events[0]);
+    CHECK(hold.blocked && !hold.captured);
+    flower_transition(&hold,(FlowerEvent){.transition=FLOWER_FIRST,.id=8});
+    press(8); frame(8,true,FLOWER_STEP);
+    CHECK(flower.skin.steps==2);
+    for (int i=0;i<32;i++) flower_enqueue(&queue,(FlowerEvent){.transition=FLOWER_JOIN,.id=9});
+    CHECK(queue.used==1 && queue.events[0].transition==FLOWER_CANCEL);
+    flower_transition(&hold,queue.events[0]); CHECK(!hold.captured && hold.blocked);
+    puts("PASS rapid same-ID re-press, surviving contact, cancel and queue overflow");
+}
 int main(void) {
+    oblique_material_pick();
+    native_edges();
     reset(); saved=flower;
     for (int i=0;i<500;i++) frame(7,false,1.0/60);
     frozen(); puts("PASS starts paused");

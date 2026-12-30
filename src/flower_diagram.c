@@ -82,8 +82,8 @@ bool flower_diagram_update(FlowerDiagram *diagram, const Flower *flower) {
     cp_coverage_plane plane={.occupied=occupied,.capacity_words=DIAGRAM_PIXELS,
          .stride_words=DIAGRAM_SIDE,.width=DIAGRAM_SIDE,.height=DIAGRAM_SIDE,
          .origin_x=0,.origin_y=0};
-    bool ready=flower_material_round(&flower->net,8,96,96,55,&round) &&
-               flower_material_radial(&flower->net,0,96,96,20,4.375,&radial) &&
+    bool ready=flower_material_round(&flower->net,8,96,96,54,&round) &&
+               flower_material_radial(&flower->net,0,96,96,20,4.25,&radial) &&
                flower_subpixel_round(&round,diagram->model,&plane,&circle_stats) &&
                flower_subpixel_radial(&radial,diagram->model,&plane,&spoke_stats);
     if (ready) {
@@ -123,6 +123,12 @@ bool flower_diagram_update(FlowerDiagram *diagram, const Flower *flower) {
     free(occupied);free(rgba);
     return ready;
 }
+/* Keep the subpixel construction diagram flat. Overlay the actual deformed
+ * ring and spoke at the selected stable ID, orthographically tilted so the
+ * height change remains visible. The cached chart stays display-neutral. */
+static Vector2 projected(FlowerPoint p, int x, int y) {
+    return (Vector2){x+96+39*p.x,y+96+39*(0.82f*p.z-0.57f*p.y)};
+}
 void flower_diagram_draw(const FlowerDiagram *diagram, const Flower *flower) {
     if (!diagram || !diagram->enabled || !diagram->texture.id || !flower) return;
     int x=left_at(GetScreenWidth()), y=FLOWER_DIAGRAM_TOP;
@@ -138,6 +144,19 @@ void flower_diagram_draw(const FlowerDiagram *diagram, const Flower *flower) {
     if (selected) {
         int id=diagram->selected_node, ring=flower->net.ring[id],
             slice=flower->net.slice[id];
+        if (diagram->view==FLOWER_INSPECTION_GROWTH) {
+            int count=flower->net.slices;
+            const FlowerPoint *p=flower->skin.position;
+            BeginScissorMode(x,y,DIAGRAM_SIDE,DIAGRAM_SIDE);
+            for (int s=0;s<count;s++)
+                DrawLineEx(projected(p[ring*count+s],x,y),
+                           projected(p[ring*count+(s+1)%count],x,y),2,MAROON);
+            for (int r=0;r<flower->net.rings;r++)
+                DrawLineEx(projected(p[r*count+slice],x,y),
+                           projected(p[(r+1)*count+slice],x,y),2,(Color){0,126,138,255});
+            DrawCircleV(projected(p[id],x,y),4,ORANGE);
+            EndScissorMode();
+        }
         double radius=20.0+68.0*ring/flower->net.rings;
         double theta=TAU*slice/flower->net.slices;
         DrawCircle(x+96+(int)lround(radius*cos(theta)),

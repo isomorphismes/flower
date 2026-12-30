@@ -118,6 +118,14 @@ int main(void) {
     CHECK(!flower_inspection_sample(NULL, 130, 96, &untouched));
     CHECK(flower_inspection_sample(&flower, 96+53, 95.5, &a));
     CHECK(a.slice == 0);  /* periodic seam roundoff, not a new node */
+    CHECK(flower_material_node(16,64,8,64)==512);
+    CHECK(flower_material_node(16,64,8,63.5)==512);
+    CHECK(flower_material_node(16,64,8.5,0.5)==512);
+    CHECK(flower_material_node(16,64,8,NAN)==-1);
+    CHECK(flower_inspection_sample(&flower,96+54*cos(tau/128),96+54*sin(tau/128),&a));
+    CHECK(a.node==512);
+    CHECK(flower_inspection_sample(&flower,96+54*cos(tau/128),96-54*sin(tau/128),&a));
+    CHECK(a.node==512);
     uint32_t initial=flower_inspection_color(&flower,150,96,FLOWER_INSPECTION_GROWTH,0);
     CHECK(initial != flower_inspection_color(&flower,96,96,FLOWER_INSPECTION_GROWTH,0));
     CHECK(flower_inspection_max_growth(&flower) == 0);

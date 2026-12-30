@@ -1,9 +1,10 @@
 """Check the readout glyphs on the paused 576x960 Android emulator frames."""
 import pathlib
 import re
+import math
 import sys
 from PIL import Image, ImageChops
-from builtins import ValueError, bool, int, str, list, ord
+from builtins import ValueError, bool, int, str, list, ord, float, format
 
 def require(condition ∈ bool, reason ∈ str) → None:
     if not condition:
@@ -120,6 +121,64 @@ def require_rejection(actual ∈ list[object], index ∈ int, wrong ∈ str, exp
         require(reason=="control wrong glyphs: "+expected[index],"wrong rejection reason")
         print("REJECT",wrong)
 
+def distance(a ∈ list[float], b ∈ list[float], target ∈ bool) → float:
+    if not target:
+        return math.dist(a[3:6],b[3:6])
+    # Decompose the reference edge along the circular tangent at its midpoint.
+    dx ∈ float ← b[0]-a[0]
+    dy ∈ float ← b[1]-a[1]
+    dz ∈ float ← b[2]-a[2]
+    x ∈ float ← a[0]+b[0]
+    z ∈ float ← a[2]+b[2]
+    t ∈ float ← (dz*x-dx*z)**2/(x*x+z*z)
+    g ∈ float ← 1.+(a[6]+b[6])/2.
+    r ∈ float ← 1.+(a[7]+b[7])/2.
+    return math.sqrt(t*g*g+(dx*dx+dy*dy+dz*dz-t)*r*r)
+
+def defect(points ∈ list[list[float]], target ∈ bool) → float:
+    total ∈ float ← 6.283185307179586
+    for i in range(1,7):
+        j ∈ int ← i%6+1
+        a ∈ float ← distance(points[0],points[i],target)
+        b ∈ float ← distance(points[0],points[j],target)
+        c ∈ float ← distance(points[i],points[j],target)
+        angle ∈ float ← math.acos((a*a+b*b-c*c)/(2.*a*b))
+        total ← total-angle
+    return total
+
+def verify_grown(frames ∈ pathlib.Path, font ∈ dict[int,object]) → None:
+    log ∈ str ← frames.joinpath("grown.log").read_text()
+    rows ∈ list[str] ← re.findall(r"Flower local ([^\n\r]+)",log)
+    require(len(rows)>=7,"no grown neighborhood")
+    ids ∈ list[str] ← ["528","529","592","591","527","464","465"]
+    points ∈ list[list[float]] ← []
+    for i in range(7):
+        fields ∈ list[str] ← rows[len(rows)-7+i].split()
+        require(len(fields)==10 and fields[1]==ids[i],"wrong local material ID")
+        point ∈ list[float] ← []
+        for j in range(2,10):
+            point.append(float(fields[j]))
+        points.append(point)
+    require(points[0][6]>0.,"selected point did not grow")
+    actual ∈ list[object] ← bands(frames.joinpath("grown.png"))
+    require(same_glyphs(actual[0],render("ID 528   preferred / realized",font)),"wrong grown ID")
+    names ∈ list[str] ← ["Round","Spoke","Defect rad"]
+    preferred ∈ list[float] ← [distance(points[0],points[1],True),distance(points[0],points[2],True),defect(points,True)]
+    realized ∈ list[float] ← [distance(points[0],points[1],False),distance(points[0],points[2],False),defect(points,False)]
+    for i in range(3):
+        matched ∈ bool ← False
+        # Allow final four-place rounding across single-precision intermediates.
+        for dp in [-0.000003,0.,0.000003]:
+            for dr in [-0.000003,0.,0.000003]:
+                p ∈ str ← format(preferred[i]+dp,".4f")
+                r ∈ str ← format(realized[i]+dr,".4f")
+                line ∈ str ← names[i]+"   "+p+" / "+r
+                if not matched and same_glyphs(actual[i+1],render(line,font)):
+                    print("grown",line)
+                    matched ← True
+        require(matched,"grown measurement mismatch "+names[i])
+    print("PASS independently computed lengths and defects after actual growth")
+
 def main() → None:
     args ∈ list[str] ← sys.argv
     require(len(args)==3,"requires pinned font source and screenshot directory")
@@ -140,6 +199,7 @@ def main() → None:
     require_rejection(actual,2,"Spoke   0.0942 / 0.1185",interior,font)
     require_rejection(actual,3,"Defect rad   0.0003 / -0.0003",interior,font)
     require_rejection(actual,3,"Turn rad   -0.0003 / -0.0003",interior,font)
+    verify_grown(frames,font)
     print("PASS sixteen rendered text rows and five wrong-field controls")
 
 main()

@@ -99,6 +99,23 @@ bool flower_hold_begin(FlowerHold *hold, int pointer, bool fresh_press, bool foc
 void flower_hold_release(FlowerHold *hold, int pointer) {
     if (hold->captured && hold->owner==pointer) flower_hold_cancel(hold);
 }
+void flower_enqueue(FlowerQueue *queue, FlowerEvent event) {
+    if (event.transition==FLOWER_CANCEL || queue->used>=32) {
+        queue->events[0]=(FlowerEvent){.transition=FLOWER_CANCEL};
+        queue->used=1;
+        if (event.transition!=FLOWER_FIRST) return;
+    }
+    queue->events[queue->used++]=event;
+}
+void flower_transition(FlowerHold *hold, FlowerEvent event) {
+    switch (event.transition) {
+        case FLOWER_CANCEL: flower_hold_cancel(hold); break;
+        case FLOWER_FIRST:
+        case FLOWER_LAST: flower_hold_all_released(hold); break;
+        case FLOWER_LEAVE: flower_hold_release(hold,event.id); break;
+        case FLOWER_JOIN: break;
+    }
+}
 static void grow_intrinsic_geometry(const FlowerNet *net, FlowerSkin *skin,
                                     const int16_t *distance, const FlowerPolicy *policy) {
     for (int index=0;index<net->node_count;index++) {

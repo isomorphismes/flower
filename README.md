@@ -22,11 +22,19 @@ Android has separate FLY, LOOK, UP, DOWN and ROLL pads. Desktop diagnostic
 inspection uses WASD, Q/E, right-drag, Z/X and T for display density. The camera
 has no player body. One fixed rose pigment and derived two-sided lighting remain.
 
+## Inspect a point
+
+Tap NET once to see growth and the deformed round and spoke. Tap again
+to compare preferred and realized round lengths, spoke lengths and angle
+defects (turning angles at the boundary). Tap a chart point to inspect it
+without growing the surface. WIRE, MESH and EDGE change only the display.
+See [the inspection controls](docs/c67-observable-inspection.md).
+
 ## Build and evidence
 
-The product route is pinned Android NDK `26.3.11579264`, `armeabi-v7a`, API 24;
+The product route is pinned Android NDK `26.3.11579264`, `armeabi-v7a`, or `arm64-v8a`, API 24;
 raylib 5.5 source `c1ab645ca298a2801097931d1079b10ff7eb9df8`; Lua 5.4.8 source
-`6e22fedb74cf0c9b6656e9fce8b7331db847c605`. The initial repository had no
+`dca7e57c16c524c8616144ed294fe598947a029f`. The initial repository had no
 qualified Ick/raylib/NativeActivity integration, which remains the explicit Ick
 integration gap. No phone/tablet compilation is required.
 

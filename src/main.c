@@ -57,6 +57,13 @@ static void draw_wireframe(const FlowerMesh *surface, Camera3D camera) {
     rlSetLineWidth(1.0f);
 }
 #endif
+static void select_material(int node) {
+#ifdef FLOWER_HAVE_SUBPIXEL
+    material_diagram.selected_node=node;
+#else
+    (void)node;
+#endif
+}
 /* One scene path both with and without the optional screen-space filter. */
 static void draw_flower_scene(Camera3D camera,Mesh mesh,Material material) {
     BeginMode3D(camera); rlDisableBackfaceCulling();
@@ -79,24 +86,68 @@ static Rectangle top_button(int index) {
 }
 #if defined(PLATFORM_ANDROID)
 #include <android_native_app_glue.h>
+#include <android/native_window.h>
+static FlowerQueue transitions;
 /* Export present at the pinned raylib 5.5 commit; not assumed across versions. */
 extern struct android_app *GetAndroidApp(void);
 static void (*previous_command)(struct android_app *,int32_t);
 static int32_t (*previous_input)(struct android_app *,AInputEvent *);
+/* Test builds report material state only at input/lifecycle boundaries.
+ * Hash the full Net and Skin, including relaxation state. No rendering data
+ * or wall-clock time participates. No simulation mutations from inspection. */
+#if defined(FLOWER_TRACE_HOLDS) && defined(FLOWER_HAVE_SUBPIXEL)
+static void trace_material(const char *event,int pointer) {
+    const unsigned char *bytes=(const unsigned char *)&flower;
+    uint64_t state=UINT64_C(14695981039346656037);
+    for (size_t i=0;i<sizeof flower;i++) state=(state^bytes[i])*UINT64_C(1099511628211);
+    int node=material_diagram.selected_node;
+    TraceLog(LOG_INFO,"Flower hold %s ptr=%d node=%d steps=%llu state=%016llx density=%d wire=%d edge=%d",
+        event,pointer,node,(unsigned long long)flower.skin.steps,(unsigned long long)state,
+        display_density,show_wireframe,edge_sampling);
+    if (node<0 || node>=flower.net.node_count || flower.net.boundary[node] || !flower.skin.steps ||
+        strcmp(event,"released")!=0) return;
+    /* A one-ring snapshot lets the emulator check all six incident faces
+     * independently, without reading the computed in-app metric. */
+    int n=flower.net.slices, r=node/n, s=node%n;
+    int prev=r*n+(s+n-1)%n, next=r*n+(s+1)%n;
+    int ids[]={node,next,node+n,prev+n,prev,node-n,next-n};
+    for (int i=0;i<7;i++) {
+        int j=ids[i];
+        FlowerPoint a=flower.skin.reference[j], b=flower.skin.position[j];
+        TraceLog(LOG_INFO,"Flower local %d %d %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g",
+            i,j,a.x,a.y,a.z,b.x,b.y,b.z,flower.skin.growth[j],flower.skin.radial_growth[j]);
+    }
+}
+#else
+#define trace_material(event,pointer) ((void)0)
+#endif
 static void on_command(struct android_app *app,int32_t command) {
     if (command==APP_CMD_LOST_FOCUS || command==APP_CMD_PAUSE || command==APP_CMD_STOP || command==APP_CMD_TERM_WINDOW) {
+        trace_material("inactive",hold.owner);
         platform_active=false; flower_hold_cancel(&hold);
+        flower_enqueue(&transitions,(FlowerEvent){.transition=FLOWER_CANCEL});
     }
     if (previous_command) previous_command(app,command);
-    if (command==APP_CMD_GAINED_FOCUS) platform_active=true;
+    if (command==APP_CMD_GAINED_FOCUS) { platform_active=true; trace_material("active",hold.owner); }
 }
 static int32_t on_input(struct android_app *app,AInputEvent *event) {
     if (AInputEvent_getType(event)==AINPUT_EVENT_TYPE_MOTION) {
         int action=AMotionEvent_getAction(event), kind=action&AMOTION_EVENT_ACTION_MASK;
-        if (kind==AMOTION_EVENT_ACTION_CANCEL) flower_hold_cancel(&hold);
-        if (kind==AMOTION_EVENT_ACTION_UP || kind==AMOTION_EVENT_ACTION_POINTER_UP) {
-            int index=(action&AMOTION_EVENT_ACTION_POINTER_INDEX_MASK)>>AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
-            flower_hold_release(&hold,AMotionEvent_getPointerId(event,index));
+        if (kind==AMOTION_EVENT_ACTION_CANCEL || !platform_active || !app->window) {
+            flower_enqueue(&transitions,(FlowerEvent){.transition=FLOWER_CANCEL});
+        } else if (kind==AMOTION_EVENT_ACTION_UP || kind==AMOTION_EVENT_ACTION_POINTER_UP ||
+                   kind==AMOTION_EVENT_ACTION_DOWN || kind==AMOTION_EVENT_ACTION_POINTER_DOWN) {
+            size_t index=(action&AMOTION_EVENT_ACTION_POINTER_INDEX_MASK)>>AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+            int width=ANativeWindow_getWidth(app->window), height=ANativeWindow_getHeight(app->window);
+            if (index>=AMotionEvent_getPointerCount(event) || width<1 || height<1)
+                flower_enqueue(&transitions,(FlowerEvent){.transition=FLOWER_CANCEL});
+            else {
+                FlowerTransition edge=kind==AMOTION_EVENT_ACTION_DOWN?FLOWER_FIRST:
+                    kind==AMOTION_EVENT_ACTION_POINTER_DOWN?FLOWER_JOIN:
+                    kind==AMOTION_EVENT_ACTION_UP?FLOWER_LAST:FLOWER_LEAVE;
+                flower_enqueue(&transitions,(FlowerEvent){edge,AMotionEvent_getPointerId(event,index),
+                    AMotionEvent_getX(event,index)/width,AMotionEvent_getY(event,index)/height});
+            }
         }
     }
     return previous_input? previous_input(app,event):0;
@@ -197,6 +248,7 @@ static int role_at(Vector2 point) {
     if (CheckCollisionPointRec(point,top_button(3))) return WIRE;
     if (flower_construction_pane_contains(material_diagram.enabled,GetScreenWidth(),point.x,point.y))
         return PANE;
+    if (edge_sampling && CheckCollisionPointRec(point,(Rectangle){11,141,162,184})) return IGNORE;
 #endif
     for (int role=LOOK;role<=ROLL_RIGHT;role++) if (CheckCollisionPointRec(point,pad(role))) return role;
     return GROW;
@@ -204,27 +256,49 @@ static int role_at(Vector2 point) {
 static float clamp(float value) { return fmaxf(-1,fminf(1,value)); }
 static bool touch_frame(Camera3D *camera,float camera_seconds,double growth_seconds,bool focused) {
     int count=GetTouchPointCount();
-    if (count>8) { flower_hold_cancel(&hold); return false; }
+    if (!focused || count>8) {
+        flower_hold_cancel(&hold); memset(contacts,0,sizeof(contacts));
+        transitions.used=0; return false;
+    }
     for (int index=0;index<8;index++) contacts[index].seen=false;
-    if (!focused) { flower_hold_cancel(&hold); memset(contacts,0,sizeof(contacts)); return false; }
-    /* Reconcile contact IDs, never array indices. A new press owns its initial role. */
+    /* Only a native DOWN acquires a role. A sampled position never does. */
+    for (int index=0;index<transitions.used;index++) {
+        FlowerEvent event=transitions.events[index];
+        if (event.transition==FLOWER_LAST || (event.transition==FLOWER_LEAVE && event.id==hold.owner))
+            trace_material("released",event.id);
+        if (event.transition==FLOWER_CANCEL) trace_material("cancel",hold.owner);
+        flower_transition(&hold,event);
+        if (event.transition==FLOWER_FIRST || event.transition==FLOWER_LAST ||
+            event.transition==FLOWER_CANCEL) memset(contacts,0,sizeof(contacts));
+        if (event.transition==FLOWER_LEAVE) {
+            for (int k=0;k<8;k++) if (contacts[k].id==event.id) contacts[k].role=UNUSED;
+        }
+        if (event.transition!=FLOWER_FIRST && event.transition!=FLOWER_JOIN) continue;
+        int slot=0;
+        while (slot<8 && contacts[slot].role) slot++;
+        if (slot==8) { flower_hold_cancel(&hold); continue; }
+        Vector2 point={event.x*GetScreenWidth(),event.y*GetScreenHeight()};
+        contacts[slot]=(Contact){.id=event.id,.role=role_at(point),.start=point,.last=point};
+        if (contacts[slot].role==DENSITY) display_density=3-display_density;
+#ifdef FLOWER_HAVE_SUBPIXEL
+        if (contacts[slot].role==DIAGRAM) flower_diagram_toggle(&material_diagram);
+        if (contacts[slot].role==SAMPLING) cycle_edge_sampling();
+        if (contacts[slot].role==WIRE) show_wireframe=!show_wireframe;
+        if (contacts[slot].role==PANE)
+            flower_diagram_select(&material_diagram,&flower,GetScreenWidth(),point.x,point.y);
+#endif
+        if (contacts[slot].role==GROW) {
+            FlowerHit start=pick(point,*camera);
+            if (!flower_hold_begin(&hold,event.id,true,true,start)) contacts[slot].role=IGNORE;
+            else { select_material(start.node); growth_seconds=0; trace_material("pressed",event.id); }
+        }
+    }
+    transitions.used=0;
     for (int index=0;index<count;index++) {
         int id=GetTouchPointId(index), slot=-1;
         Vector2 point=GetTouchPosition(index);
         for (int candidate=0;candidate<8;candidate++) if (contacts[candidate].role && contacts[candidate].id==id) slot=candidate;
-        bool fresh=slot<0;
-        if (fresh) {
-            for (int candidate=0;candidate<8;candidate++) if (!contacts[candidate].role) { slot=candidate; break; }
-            if (slot<0) { flower_hold_cancel(&hold); continue; }
-            contacts[slot]=(Contact){.id=id,.role=role_at(point),.start=point,.last=point};
-            if (contacts[slot].role==DENSITY) display_density=3-display_density;
-#ifdef FLOWER_HAVE_SUBPIXEL
-            if (contacts[slot].role==DIAGRAM) flower_diagram_toggle(&material_diagram);
-            if (contacts[slot].role==SAMPLING) cycle_edge_sampling();
-            if (contacts[slot].role==WIRE) show_wireframe=!show_wireframe;
-#endif
-            if (contacts[slot].role==GROW && !flower_hold_begin(&hold,id,true,true,pick(point,*camera))) contacts[slot].role=IGNORE;
-        }
+        if (slot<0) continue;
         Contact *contact=&contacts[slot]; contact->seen=true;
 #ifdef FLOWER_HAVE_SUBPIXEL
         if (contact->role==PANE)
@@ -236,8 +310,6 @@ static bool touch_frame(Camera3D *camera,float camera_seconds,double growth_seco
         if (contact->role==LIFT || contact->role==LOWER) camera_move(camera,0,0,(contact->role==LIFT?1:-1)*camera_seconds);
         if (contact->role==ROLL_LEFT || contact->role==ROLL_RIGHT) camera_turn(camera,0,0,(contact->role==ROLL_LEFT?1:-1)*camera_seconds);
         contact->last=point;
-        /* Do not charge elapsed time from before the press to the first held frame. */
-        if (fresh && contact->role==GROW) growth_seconds=0;
     }
     for (int index=0;index<8;index++) if (contacts[index].role && !contacts[index].seen) {
         flower_hold_release(&hold,contacts[index].id); contacts[index].role=UNUSED;
@@ -246,6 +318,7 @@ static bool touch_frame(Camera3D *camera,float camera_seconds,double growth_seco
     bool changed=false;
     for (int index=0;index<8;index++) if (contacts[index].role==GROW && contacts[index].seen) {
         FlowerHit hit=role_at(contacts[index].last)==GROW?pick(contacts[index].last,*camera):(FlowerHit){0};
+        if (hold.captured && hit.hit) select_material(hit.node);
         changed=flower_hold_frame_policy(&flower,&hold,contacts[index].id,true,true,hit,growth_seconds,&policy)||changed;
     }
     return changed;
@@ -307,7 +380,7 @@ int main(int argc,char **argv) {
         bool pane_control=flower_construction_pane_contains(material_diagram.enabled,
                       GetScreenWidth(),GetMousePosition().x,GetMousePosition().y);
         if (density_control || diagram_control || sampling_control ||
-            wire_control || pane_control) hit=(FlowerHit){0};
+            wire_control || pane_control || (edge_sampling && CheckCollisionPointRec(GetMousePosition(),(Rectangle){11,141,162,184}))) hit=(FlowerHit){0};
         if (pressed && focused && diagram_control) flower_diagram_toggle(&material_diagram);
         if (pressed && focused && sampling_control) cycle_edge_sampling();
         if (pressed && focused && wire_control) show_wireframe=!show_wireframe;
@@ -320,6 +393,7 @@ int main(int argc,char **argv) {
         if (pressed && focused && density_control) display_density=3-display_density;
         if (!down && focused) flower_hold_all_released(&hold);
         if (pressed) flower_hold_begin(&hold,-2,true,focused,hit);
+        if (hold.captured && down && hit.hit) select_material(hit.node);
         changed=flower_hold_frame_policy(&flower,&hold,-2,down,focused,hit,pressed?0:seconds,&policy);
         if (IsKeyPressed(KEY_T)) display_density=3-display_density;
 #ifdef FLOWER_HAVE_SUBPIXEL

@@ -90,10 +90,7 @@ bool flower_inspection_sample(const Flower *flower, double x, double y,
     double angle = atan2(dy, dx);
     if (angle < 0) angle += INSPECTION_TAU;
     double sector_fraction = angle*flower->net.slices/INSPECTION_TAU;
-    int ring = (int)floor(ring_fraction + 0.5);
-    int slice = (int)floor(sector_fraction + 0.5) % flower->net.slices;
-    if (ring > flower->net.rings) ring = flower->net.rings;
-    int node = ring*flower->net.slices + slice;
+    int node = flower_material_node(flower->net.rings,flower->net.slices,ring_fraction,sector_fraction);
     if (node < 0 || node >= flower->net.node_count ||
         flower->net.degree[node] > 4) return false;
     double stretch = 0;
@@ -112,7 +109,7 @@ bool flower_inspection_sample(const Flower *flower, double x, double y,
     }
     FlowerInspectionSample result = {
         .node = (uint16_t)node,
-        .ring = (uint16_t)ring, .slice = (uint16_t)slice,
+        .ring = flower->net.ring[node], .slice = flower->net.slice[node],
         .growth = flower->skin.growth[node],
         .radial_growth = flower->skin.radial_growth[node],
         .reference_stretch = count ? (float)(stretch/count) : 0

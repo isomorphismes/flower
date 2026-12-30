@@ -39,6 +39,14 @@ typedef struct {
     double remainder;
 } FlowerHold;
 
+/* A first DOWN and a final UP delimit a gesture even between two frames.
+ * Secondary contacts cannot restart a cancelled or released stroke. */
+typedef enum { FLOWER_FIRST, FLOWER_JOIN, FLOWER_LEAVE, FLOWER_LAST, FLOWER_CANCEL } FlowerTransition;
+typedef struct { FlowerTransition transition; int id; float x,y; } FlowerEvent;
+typedef struct { FlowerEvent events[32]; int used; } FlowerQueue;
+void flower_enqueue(FlowerQueue *queue, FlowerEvent event);
+void flower_transition(FlowerHold *hold, FlowerEvent event);
+
 void flower_init(Flower *flower);
 /* Reference endpoints and growth use the same material law as relaxation. */
 float flower_preferred_edge_length(const FlowerSkin *skin, int first, int second);
@@ -59,6 +67,8 @@ bool flower_hold_frame(Flower *flower, FlowerHold *hold, int pointer, bool down,
                        bool focused, FlowerHit hit, double frame_seconds);
 bool flower_hold_frame_policy(Flower *flower, FlowerHold *hold, int pointer, bool down,
                               bool focused, FlowerHit hit, double seconds, const FlowerPolicy *policy);
+/* Fractional Net chart shared by diagram and surface, including the seam. */
+int flower_material_node(int rings,int slices,double material_ring,double angular);
 FlowerHit flower_pick(const Flower *flower, FlowerPoint origin, FlowerPoint direction);
 void flower_normals(const Flower *flower, FlowerPoint *normals);
 
