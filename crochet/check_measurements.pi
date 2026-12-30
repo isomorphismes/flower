@@ -1,0 +1,67 @@
+"""Match blank specimen records to the checked Flower stitch ledgers."""
+import hashlib
+import pathlib
+import sys
+from builtins import int, str, bool, list, ValueError
+
+def require(ok ∈ bool, why ∈ str) → None:
+    if not ok:
+        raise ValueError(why)
+
+def paths(build ∈ pathlib.Path, pattern ∈ str, scale ∈ str) → list[str]:
+    text ∈ str ← build.joinpath(pattern+"-"+scale+".tsv").read_text()
+    lines ∈ list[str] ← text.splitlines()
+    require(lines[1]=="pattern\t"+pattern,"ledger pattern mismatch")
+    expected ∈ list[str] ← []
+    for line in lines:
+        fields ∈ list[str] ← line.split("\t")
+        if fields[0]=="round":
+            first ∈ int ← int(fields[2])
+            count ∈ int ← int(fields[3])
+            last ∈ str ← str(first+count-1)
+            require(fields[7]==fields[2],"round does not join at first ID")
+            expected.append("row"+fields[1]+"_circumference\tS"+fields[2]+"_to_S"+last+"_then_seam")
+    require(len(expected)==4,"need four rounds")
+    return expected
+
+def observations(path ∈ pathlib.Path) → list[str]:
+    lines ∈ list[str] ← path.read_text().splitlines()
+    require(len(lines)==8 and lines[0]=="specimen_id\tinstruction_digest\tobservation\tmaterial_path\tloading\tunit\trepeat1\trepeat2\trepeat3\tresolution\tuncertainty\tdeviation","blank sheet format")
+    rows ∈ list[str] ← []
+    for i in range(1,8):
+        fields ∈ list[str] ← lines[i].split("\t")
+        require(len(fields)==12,"observation width")
+        for j in [0,1,4,5,6,7,8,9,10,11]:
+            require(fields[j]=="NOT_RUN","observation prefilled")
+        rows.append(fields[2]+"\t"+fields[3])
+    require(rows[4]=="transverse_material_path\tDEFINE_ON_DIAGRAM" and rows[5]=="marker_R3_displacement\tNAME_TWO_IDS" and rows[6]=="post_manipulation_path\tREPEAT_NAMED_PATH","missing path prompts")
+    return rows[0:4]
+
+def main() → None:
+    args ∈ list[str] ← sys.argv
+    require(len(args)==3,"use the crochet source and accepted build directories")
+    source ∈ pathlib.Path ← pathlib.Path(args[1])
+    build ∈ pathlib.Path ← pathlib.Path(args[2])
+    patterns ∈ list[str] ← ["increasing","control"]
+    sheets ∈ list[str] ← ["handmade-measurements-empty.tsv","handmade-control-measurements-empty.tsv"]
+    receipt ∈ str ← "pattern\tinstructions\tsha256\tblank_sheet\n"
+    for i in range(2):
+        actual ∈ list[str] ← observations(source.joinpath(sheets[i]))
+        other ∈ list[str] ← observations(source.joinpath(sheets[1-i]))
+        for scale in ["1","2"]:
+            expected ∈ list[str] ← paths(build,patterns[i],scale)
+            require(actual==expected,patterns[i]+" sheet does not cover the recorded round IDs")
+            require(other!=expected,"swapped patterns would pass")
+            name ∈ str ← patterns[i]+"-"+scale+".txt"
+            recipe ∈ bytes ← build.joinpath(name).read_bytes()
+            instructions ∈ list[str] ← recipe.decode("utf-8").splitlines()
+            title ∈ str ← instructions[1]
+            require(title=="Pattern: "+patterns[i],"instructions do not match ledger")
+            digest ∈ str ← hashlib.sha256(recipe).hexdigest()
+            receipt ← receipt+patterns[i]+"\t"+name+"\t"+digest+"\t"+sheets[i]+"\n"
+    for name in [sheets[0],sheets[1],"HANDMADE-PROTOCOL.txt"]:
+        build.joinpath(name).write_bytes(source.joinpath(name).read_bytes())
+    build.joinpath("instruction-digests.tsv").write_text(receipt)
+    print("PASS increasing and control measurement paths at both scales. Physical measurements NOT_RUN.")
+
+main()

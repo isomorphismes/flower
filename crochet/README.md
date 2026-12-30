@@ -13,6 +13,26 @@ small reproducible object to make and compare. It does not establish measured
 Gaussian curvature, yarn mechanics or a unique three-dimensional shape. The
 code has not made or examined a handmade object.
 
+## Measure the two samples
+
+Keep a separate copy of the [increasing sheet](handmade-measurements-empty.tsv)
+and the [control sheet](handmade-control-measurements-empty.tsv). Use the
+[measurement protocol](HANDMADE-PROTOCOL.txt) for both. Record the specimen ID
+and the SHA-256 of the corresponding generated instruction file in each row.
+The same S number can belong to a different round in each specimen.
+
+| Round | Increasing | Control |
+| --- | --- | --- |
+| 0 | S0–S7 | S0–S7 |
+| 1 | S8–S19 | S8–S15 |
+| 2 | S20–S37 | S16–S23 |
+| 3 | S38–S64 | S24–S31 |
+
+The crochet workflow checks each circumference against the generated ledger
+at both drawing scales. It saves the blank sheets, protocol and instruction
+digests alongside the existing pattern files. Physical observations remain
+for the maker to record.
+
 ## Make the two samples
 
 Use smooth, light-colored yarn, a matching hook and a removable stitch marker.
