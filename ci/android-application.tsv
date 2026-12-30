@@ -1,0 +1,8 @@
+schema	catfood-android-application-v1
+repository	isomorphismes/flower
+package_id	org.isomorphisms.flower
+launcher_label	Flower
+min_sdk	24
+packaging	split
+armeabi-v7a	supported
+arm64-v8a	supported
