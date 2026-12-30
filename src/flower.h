@@ -3,6 +3,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Check the actual frontend target even in a reused build directory. */
+#if defined(__ANDROID__) && defined(__arm__) && defined(__thumb__)
+#error "The MIRO A1 build requires ARM A32 instructions"
+#endif
+
 #define FLOWER_RINGS 16
 #define FLOWER_SLICES 64
 #define FLOWER_VERTICES ((FLOWER_RINGS + 1)*FLOWER_SLICES)
@@ -48,6 +53,10 @@ void flower_enqueue(FlowerQueue *queue, FlowerEvent event);
 void flower_transition(FlowerHold *hold, FlowerEvent event);
 
 void flower_init(Flower *flower);
+/* Reference endpoints and growth use the same material law as relaxation. */
+float flower_preferred_edge_length(const FlowerSkin *skin, int first, int second);
+/* Corner indices of the two material triangles in each ordered Net cell. */
+extern const int flower_triangle_corners[2][3];
 bool flower_net_init(FlowerNet *net, int rings, int slices);
 bool flower_net_hops(const FlowerNet *net, int seed, int radius, int16_t *distance);
 FlowerPolicy flower_policy_default(void);
@@ -63,6 +72,8 @@ bool flower_hold_frame(Flower *flower, FlowerHold *hold, int pointer, bool down,
                        bool focused, FlowerHit hit, double frame_seconds);
 bool flower_hold_frame_policy(Flower *flower, FlowerHold *hold, int pointer, bool down,
                               bool focused, FlowerHit hit, double seconds, const FlowerPolicy *policy);
+/* Fractional Net chart shared by diagram and surface, including the seam. */
+int flower_material_node(int rings,int slices,double material_ring,double angular);
 FlowerHit flower_pick(const Flower *flower, FlowerPoint origin, FlowerPoint direction);
 void flower_normals(const Flower *flower, FlowerPoint *normals);
 

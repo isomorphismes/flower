@@ -12,12 +12,12 @@ static FlowerPoint unit(FlowerPoint a) {
     float length=sqrtf(a.x*a.x+a.y*a.y+a.z*a.z);
     return length>1e-8f?scale(a,1/length):(FlowerPoint){0,1,0};
 }
+const int flower_triangle_corners[2][3]={{0,1,3},{1,2,3}};
 static void surface_triangle(const Flower *flower,int cell,int half,FlowerSurfaceTriangle *out) {
-    const int order[2][3]={{0,1,3},{1,2,3}};
     int ring=cell/flower->net.slices, slice=cell%flower->net.slices;
     const int dr[4]={0,0,1,1}, ds[4]={0,1,1,0};
     for (int i=0;i<3;i++) {
-        int corner=order[half][i], node=flower->net.cell[cell][corner];
+        int corner=flower_triangle_corners[half][i], node=flower->net.cell[cell][corner];
         out->node[i]=(uint16_t)node; out->position[i]=flower->skin.position[node];
         out->radial[i]=(float)(ring+dr[corner])/flower->net.rings;
         /* Unwrapped cell chart makes the angular seam ordinary local material. */
@@ -87,13 +87,11 @@ static bool intersect(const FlowerPoint *p,FlowerPoint origin,FlowerPoint direct
     *distance=(b[0]*q[0]+b[1]*q[1]+b[2]*q[2])/det;
     return *u>=-2e-6 && *v>=-2e-6 && *u+*v<=1+2e-6 && *distance>0 && isfinite(*distance);
 }
-static FlowerHit material_hit(const FlowerSurfaceTriangle *face,int rings,int slices,FlowerPoint origin,FlowerPoint direction) {
-    double distance,u,v;
-    if (!intersect(face->position,origin,direction,&distance,&u,&v)) return (FlowerHit){0};
-    double radial=(1-u-v)*face->radial[0]+u*face->radial[1]+v*face->radial[2];
-    double angular=(1-u-v)*face->angular[0]+u*face->angular[1]+v*face->angular[2];
-    radial=fmax(0,fmin(1,radial)); angular=fmax(0,fmin(slices,angular));
-    double material_ring=radial*rings, best=DBL_MAX; int node=0;
+int flower_material_node(int rings,int slices,double material_ring,double angular) {
+    if (rings<1 || rings>FLOWER_RINGS || slices<3 || slices>FLOWER_SLICES ||
+        !isfinite(material_ring) || material_ring<0 || material_ring>rings ||
+        !isfinite(angular) || angular<0 || angular>slices) return -1;
+    double best=DBL_MAX; int node=0;
     int first_ring=(int)floor(material_ring), first_slice=(int)floor(angular);
     /* Nearest marked node in this local chart; equal distances (1e-6) use
        the lower stable ID, including the periodic seam. Not a growth brush. */
@@ -103,6 +101,16 @@ static FlowerHit material_hit(const FlowerSurfaceTriangle *face,int rings,int sl
         int candidate=r*slices+s%slices;
         if (squared<best-1e-6 || (fabs(squared-best)<=1e-6 && candidate<node)) { best=squared; node=candidate; }
     }
+    return node;
+}
+static FlowerHit material_hit(const FlowerSurfaceTriangle *face,int rings,int slices,FlowerPoint origin,FlowerPoint direction) {
+    double distance,u,v;
+    if (!intersect(face->position,origin,direction,&distance,&u,&v)) return (FlowerHit){0};
+    double radial=(1-u-v)*face->radial[0]+u*face->radial[1]+v*face->radial[2];
+    double angular=(1-u-v)*face->angular[0]+u*face->angular[1]+v*face->angular[2];
+    radial=fmax(0,fmin(1,radial)); angular=fmax(0,fmin(slices,angular));
+    int node=flower_material_node(rings,slices,radial*rings,angular);
+    if (node<0) return (FlowerHit){0};
     return (FlowerHit){.hit=true,.radial=(float)radial,.angle=(float)(angular*6.283185307179586/slices),
         .distance=(float)distance,.point=add(origin,scale(direction,(float)distance)),.node=(uint16_t)node};
 }

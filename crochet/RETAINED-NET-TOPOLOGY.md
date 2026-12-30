@@ -1,9 +1,10 @@
 # Regina checks the actual retained Net and drawing caches
 
 The accepted counted crochet ledger is different from the retained fixed
-16×64 FlowerNet. This host-only test consumes the real retained implementation
-at f404096058cf4b6ac35b59d6b67cb72587b297d8. It does not copy that Net into
-the crochet program or promote the retained application to main.
+16×64 FlowerNet. This host test compiles the exporter and the application
+sources in a single checkout at the candidate revision. The evidence includes
+that revision in SOURCE.txt. The former baseline f404096058cf4b6ac35b59d6b67cb72587b297d8
+is useful for historical comparisons only.
 
 The adapter initializes the actual Flower and invokes its real
 flower_mesh_build at drawing densities one and two. It checks every drawing
