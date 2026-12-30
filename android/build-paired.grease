@@ -1,0 +1,163 @@
+#!/usr/bin/env grease
+# Flexible Pipes owns the invocation, Cat Food plan and independent acceptance.
+# This recipe consumes the plan and assembles the two NativeActivity APKs.
+set -eu -o pipefail
+test "$#" = 1 || { echo 'expected the planned output directory' >&2; exit 2; }
+var out = "$1"
+var root = ENV.FP_ANDROID_APP_ROOT
+var head = ENV.FP_ANDROID_SOURCE_SHA
+var ndk = ENV.ANDROID_NDK_HOME
+var tools = "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+var packager = ENV.FP_ANDROID_NDK_CHECKOUT
+var sdk_tools = "$[ENV.ANDROID_HOME]/build-tools/34.0.0"
+var raylib = ENV.FP_FLOWER_RAYLIB
+var lua = ENV.FP_FLOWER_LUA
+var subpixel = ENV.FP_FLOWER_SUBPIXEL
+var raylib_ref = 'c1ab645ca298a2801097931d1079b10ff7eb9df8'
+var lua_ref = 'dca7e57c16c524c8616144ed294fe598947a029f'
+var subpixel_ref = 'efff5fbe71d8722d713282c478dbdb52fa280f9b'
+var signer = '0cdc0345351b88296870f277a7a7ae1709f7fbc41603a97a8ad71d5931215543'
+
+proc clean_checkout(path, commit) {
+    var actual = $(git -C "$path" rev-parse HEAD)
+    test "$actual" = "$commit" || {
+        echo "unexpected revision in $path" >&2
+        exit 1
+    }
+    var changes = $(git -C "$path" status --porcelain --untracked-files=all --ignored=matching)
+    test -z "$changes" || { echo "dirty inputs in $path" >&2; exit 1; }
+}
+
+proc require_field(file, field, value) {
+    awk -F '\t' -v key="$field" -v expected="$value" '
+        $1==key { seen++; if (NF!=2 || "x"$2!="x"expected) bad=1 }
+        END { if (seen!=1 || bad) exit 1 }
+    ' "$file" || { echo "missing or incorrect $field in $file" >&2; exit 1; }
+}
+
+for path in "$out" "$root" "$ndk" "$packager" "$raylib" "$lua" "$subpixel" "$sdk_tools"; do
+    case "$path" in /*) ;; *) echo 'absolute host paths required' >&2; exit 2 ;; esac
+done
+test "$out" = "$[ENV.FP_ANDROID_OUTPUT_DIR]"
+test "$[ENV.FP_ANDROID_REPOSITORY]" = isomorphismes/flower
+test "$(readlink -f "$0")" = "$(readlink -f "$root/android/build-paired.grease")"
+clean_checkout "$root" "$head"
+clean_checkout "$raylib" "$raylib_ref"
+clean_checkout "$lua" "$lua_ref"
+clean_checkout "$subpixel" "$subpixel_ref"
+grep -Fxq 'Pkg.Revision = 26.3.11579264' "$ndk/source.properties"
+test -f "$packager/apk/build-nativeactivity-apk.sh"
+test "$(sha256sum "$root/android/dev-test.jks" | cut -d ' ' -f 1)" = 75a33c3c3a7365c758145b42af003bec7149fd9f3e1878e256a68839e45831d4
+var plan = "$[ENV.FP_ANDROID_PLANS]/org.isomorphisms.flower/android-plan.tsv"
+require_field "$plan" source_sha "$head"
+require_field "$plan" repository isomorphismes/flower
+require_field "$plan" package_id org.isomorphisms.flower
+require_field "$plan" launcher_label Flower
+require_field "$plan" min_sdk 24
+require_field "$plan" packaging split
+require_field "$plan" artifact_kind device-specific
+require_field "$plan" requested_target phone
+require_field "$plan" contract_sha256 "$(sha256sum "$root/ci/android-application.tsv" | cut -d ' ' -f 1)"
+awk -F '\t' '
+    $1=="phone" { a++; if ($0!="phone\tMIRO_A1\tarmeabi-v7a\trequired\tnot_run") bad=1 }
+    $1=="c67" { b++; if ($0!="c67\tMIRO_C67\tarm64-v8a\trequired\tnot_run") bad=1 }
+    END { if (a!=1 || b!=1 || bad) exit 1 }
+' "$plan" || { echo 'Cat Food must require both phone targets' >&2; exit 1; }
+
+# A failed pair never reuses an earlier output directory.
+mkdir "$out"
+var work = $(mktemp -d "$out/.flower.XXXXXXXX")
+trap --add EXIT { rm -r "$work" }
+# The Gradle manifest gets its package from the namespace. The direct
+# aapt2 linker requires that attribute on the manifest itself.
+sed 's/^<manifest /<manifest package="org.isomorphisms.flower" /' "$root/app/src/main/AndroidManifest.xml" > "$work/AndroidManifest.xml"
+setglobal ENV.ANDROID_PACKAGE_ID = 'org.isomorphisms.flower'
+setglobal ENV.ANDROID_EXPECTED_LABEL = 'Flower'
+setglobal ENV.ANDROID_VERSION_CODE = '1'
+setglobal ENV.ANDROID_VERSION_NAME = '0.1-topology-test'
+setglobal ENV.ANDROID_MIN_SDK = '24'
+setglobal ENV.ANDROID_TARGET_SDK = '34'
+setglobal ENV.ANDROID_BUILD_TOOLS = sdk_tools
+setglobal ENV.ANDROID_SOURCE_COMMIT = head
+setglobal ENV.ANDROID_REQUIRE_NO_DEX = '1'
+setglobal ENV.ANDROID_RES_DIR = ''
+setglobal ENV.ANDROID_ASSET_DIR = ''
+# Flower's public development identity is fixed. No caller-supplied signer.
+setglobal ENV.ANDROID_KEYSTORE = "$root/android/dev-test.jks"
+setglobal ENV.ANDROID_KEYSTORE_TYPE = 'JKS'
+setglobal ENV.ANDROID_KEY_ALIAS = 'flower-test'
+setglobal ENV.ANDROID_STORE_PASSWORD = 'android'
+setglobal ENV.ANDROID_KEY_PASSWORD = 'android'
+setglobal ENV.ANDROID_EXPECTED_CERT_SHA256 = signer
+
+var record = "$work/flower-build.tsv"
+printf 'schema\tflower-paired-native-v1\nsource_sha\t%s\n' "$head" > "$record"
+printf 'plan_sha256\t%s\npackager_commit\t%s\n' "$(sha256sum "$plan" | cut -d ' ' -f 1)" "$(git -C "$packager" rev-parse HEAD)" >> "$record"
+printf 'raylib\t%s\nlua\t%s\nrough.framebuffer\t%s\n' "$raylib_ref" "$lua_ref" "$subpixel_ref" >> "$record"
+printf 'ndk\t26.3.11579264\nsigning_lane\ttest\nphysical\tnot_run\n' >> "$record"
+for abi in armeabi-v7a arm64-v8a; do
+    var trace = 'OFF'
+    var machine = 'ARM'
+    var elf = 'ELF32'
+    if test "$abi" = arm64-v8a; then
+        setvar trace = 'ON'
+        setvar machine = 'AArch64'
+        setvar elf = 'ELF64'
+    fi
+    var dir = "$work/$abi"
+    cmake -S "$root" -B "$dir" -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+        -DANDROID_ABI="$abi" -DANDROID_PLATFORM=24 -DCMAKE_BUILD_TYPE=Release \
+        -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_LUA="$lua" \
+        -DFETCHCONTENT_SOURCE_DIR_RAYLIB="$raylib" -DFLOWER_TRACE_HOLDS="$trace" \
+        -DFLOWER_SUBPIXEL_SOURCE="$subpixel" -DFLOWER_SUBPIXEL_EXPECTED_SHA="$subpixel_ref" \
+        -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$dir/native"
+    cmake --build "$dir" --target flower --parallel 2
+    var lib = "$dir/libflower.so"
+    "$tools/llvm-strip" --strip-unneeded -o "$lib" "$dir/native/libflower.so"
+    "$tools/llvm-readelf" -h -S -W --dyn-syms "$lib" > "$dir/elf.txt"
+    grep -Eq "Class: +$elf\$" "$dir/elf.txt"
+    grep -Eq "Machine: +$machine\$" "$dir/elf.txt"
+    if grep -Eq '\.(z?debug_|symtab)' "$dir/elf.txt"; then
+        echo "unexpected debug or symbol table in $abi" >&2
+        exit 1
+    fi
+    for symbol in ANativeActivity_onCreate flower_hold_frame_policy flower_diagram_update flower_subpixel_round rough_blend_subpixel_coverage; do
+        awk -v name="$symbol" -v abi="$abi" '
+            $8==name && $4=="FUNC" && $7!="UND" {
+                found++
+                if (abi=="armeabi-v7a" && $2!~/[048c]$/) bad=1
+            }
+            END { if (found!=1 || bad) exit 1 }
+        ' "$dir/elf.txt" || { echo "invalid $abi export: $symbol" >&2; exit 1; }
+    done
+    var apk = "$work/flower-$abi.apk"
+    var receipt = "$work/flower-$abi.receipt.tsv"
+    # Invoke the existing android-NDK packager at its declared Bash boundary.
+    /usr/bin/bash "$packager/apk/build-nativeactivity-apk.sh" "$work/AndroidManifest.xml" "$lib" "$abi" "$apk"
+    "$sdk_tools/zipalign" -c 4 "$apk"
+    "$sdk_tools/aapt2" dump badging "$apk" > "$dir/badging.txt"
+    grep -Eq "^package: .*versionName='0.1-topology-test'" "$dir/badging.txt"
+    grep -Eq "^(minSdkVersion|sdkVersion):'24'" "$dir/badging.txt"
+    grep -Fq "targetSdkVersion:'34'" "$dir/badging.txt"
+    test "$(unzip -Z1 "$apk" | grep -E '^(lib/.*\.so|classes[0-9]*\.dex)$')" = "lib/$abi/libflower.so"
+    unzip -p "$apk" "lib/$abi/libflower.so" | cmp - "$lib"
+    var digest = $(sha256sum "$apk" | cut -d ' ' -f 1)
+    require_field "$receipt" source_commit "$head"
+    require_field "$receipt" package org.isomorphisms.flower
+    require_field "$receipt" launcher_label Flower
+    require_field "$receipt" version_code 1
+    require_field "$receipt" abi "$abi"
+    require_field "$receipt" signer_cert_sha256 "$signer"
+    require_field "$receipt" native_sha256 "$(sha256sum "$lib" | cut -d ' ' -f 1)"
+    require_field "$receipt" apk_sha256 "$digest"
+    printf '%s\t%s\n' "$abi" "$digest" >> "$record"
+done
+clean_checkout "$root" "$head"
+clean_checkout "$raylib" "$raylib_ref"
+clean_checkout "$lua" "$lua_ref"
+clean_checkout "$subpixel" "$subpixel_ref"
+var apks = glob("$work/*.apk")
+var receipts = glob("$work/*.receipt.tsv")
+mv @apks @receipts "$record" "$out/"
+echo 'Flower A1 and C67 APKs built. Companion verification follows in Flexible Pipes.'

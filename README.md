@@ -41,12 +41,11 @@ raylib 5.5 source `c1ab645ca298a2801097931d1079b10ff7eb9df8`; Lua 5.5.1 source
 qualified Ick/raylib/NativeActivity integration, which remains the explicit Ick
 integration gap. No phone/tablet compilation is required.
 
-The workflow separately runs native core/Lua tests, runtime mutation rejection,
-sanitizers, actual NDK compilation and signed test APK packaging. Packaging uses
-Flower's existing Java 17 / Gradle 8.9 / AGP 8.7.3 NativeActivity route.
-Flower's identity is `org.isomorphisms.flower`, with a stable public development
-test signer described in [android/README.md](android/README.md). This is not a
-production key. An APK build does not prove MIRO A1 installation or behavior.
+[Paired Android builds](android/README.md) use Flexible Pipes and Cat Food
+to request separate MIRO A1 and C67 APKs for `org.isomorphisms.flower`.
+A direct NativeActivity build uses the public development signer. The
+existing core, mutation, sanitizer, Gradle and C67 touch workflows still
+run independently. Installation and physical behavior need separate checks.
 
 Core-only CMake qualification (`FLOWER_CORE_ONLY=ON`) needs no raylib/window.
 `scripts/test.sh` retains the original core-only regressions; CMake/CTest also
