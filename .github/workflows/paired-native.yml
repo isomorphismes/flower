@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: isomorphisms/catfood
-          ref: 498c1a6f40c475ebce1889cab782be0251a8b96b
+          ref: 9a969aa19d581af947304d84f4f4999c84a9175b
           path: catfood
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -93,13 +93,13 @@ jobs:
           setglobal ENV.AICI_ANDROID_BUILD_TOOLS = "$sdk/build-tools/34.0.0"
           test -x "$[ENV.ICK]"
           test "$(git -C "$workspace/pipes" rev-parse HEAD)" = 380d1e45f6030458888b3c5bbc49820477defc3f
-          test "$(git -C "$workspace/catfood" rev-parse HEAD)" = 498c1a6f40c475ebce1889cab782be0251a8b96b
+          test "$(git -C "$workspace/catfood" rev-parse HEAD)" = 9a969aa19d581af947304d84f4f4999c84a9175b
           test "$(git -C "$workspace/aici" rev-parse HEAD)" = a783161a7df308bc71b82b103b30604afbf864b0
           test "$(git -C "$workspace/packager" rev-parse HEAD)" = 11edd1e0d9748d7c618413ec9f5afad52049046a
           test "$(git -C "$workspace/ithon" rev-parse HEAD)" = d6e83969f82512e920fb17b44326cb54f31d015c
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-34' 'build-tools;34.0.0' 'ndk;26.3.11579264'
           cd "$workspace/pipes"
-          python3 scripts/run-pipeline-legacy.py android-native-apk-candidate --runs-root "$temp/flower-runs"
+          /usr/bin/env -u PYTHONPATH -u PYTHONHOME python3 scripts/run-pipeline-legacy.py android-native-apk-candidate --runs-root "$temp/flower-runs"
           var out = ENV.FP_ANDROID_OUTPUT_DIR
           test -s "$out/paired/org.isomorphisms.flower/coverage.tsv"
           test -s "$out/paired/run.tsv"
