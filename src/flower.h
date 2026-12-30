@@ -3,6 +3,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Check the actual frontend target even in a reused build directory. */
+#if defined(__ANDROID__) && defined(__arm__) && defined(__thumb__)
+#error "The MIRO A1 build requires ARM A32 instructions"
+#endif
+
 #define FLOWER_RINGS 16
 #define FLOWER_SLICES 64
 #define FLOWER_VERTICES ((FLOWER_RINGS + 1)*FLOWER_SLICES)

@@ -33,7 +33,7 @@ See [the inspection controls](docs/c67-observable-inspection.md).
 ## Build and evidence
 
 The product route is pinned Android NDK `26.3.11579264`, `armeabi-v7a`, or `arm64-v8a`, API 24;
-raylib 5.5 source `c1ab645ca298a2801097931d1079b10ff7eb9df8`; Lua 5.4.8 source
+raylib 5.5 source `c1ab645ca298a2801097931d1079b10ff7eb9df8`; Lua 5.5.1 source
 `dca7e57c16c524c8616144ed294fe598947a029f`. The initial repository had no
 qualified Ick/raylib/NativeActivity integration, which remains the explicit Ick
 integration gap. No phone/tablet compilation is required.

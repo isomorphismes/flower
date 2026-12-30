@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 # MIRO A1 uses ARMv7 A32, not implicit Thumb. The C67 is AArch64,
 # where ANDROID_ARM_MODE has no meaning and must not be forced.
-if(ANDROID AND ANDROID_ABI STREQUAL "armeabi-v7a")
+# The toolchain sets ANDROID during project(). The ABI is already supplied.
+if(ANDROID_ABI STREQUAL "armeabi-v7a")
     if(DEFINED ANDROID_ARM_MODE AND NOT ANDROID_ARM_MODE STREQUAL "arm")
         message(FATAL_ERROR "MIRO A1 requires A32 (ANDROID_ARM_MODE=arm)")
     endif()
