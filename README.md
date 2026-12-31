@@ -42,6 +42,14 @@ Core-only CMake qualification (`FLOWER_CORE_ONLY=ON`) needs no raylib/window.
 runs the architectural and real-Lua checks. The adapted mutation runner uses
 the pinned Lua checkout via `FLOWER_LUA_SOURCE`.
 
+`android_touch_replay` runs the application loop with simulated Android events,
+raylib touch samples and draw calls at 576×960, 576×1152 and 720×1600. Hold one
+point and press MESH with a second finger. The same material point must grow
+as the draw count changes from 2,048 to 8,192 triangles. A press in the blank
+margin must do nothing. Losing focus must freeze the entire material state
+until a fresh press. Device input delivery and rendered pixels need separate
+verification.
+
 See [qualification](docs/qualification.md) for executed evidence and boundaries.
 The fixed-Net spring-sheet approximation is not a calibrated botanical/shell
 model. Display density is independent, but simulation discretization is fixed.

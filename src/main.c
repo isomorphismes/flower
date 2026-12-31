@@ -1,9 +1,11 @@
 #include "flower.h"
 #include "flower_policy.h"
 #include "flower_camera.h"
+#ifndef FLOWER_TOUCH_REPLAY
 #include "flower_default_policy.h"
 #include "raylib.h"
 #include "rlgl.h"
+#endif
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -23,8 +25,9 @@ static bool platform_active=true;
 static FlowerDiagram material_diagram;
 #endif
 #if defined(PLATFORM_ANDROID)
+#ifndef FLOWER_TOUCH_REPLAY
 #include <android_native_app_glue.h>
-#include <android/native_window.h>
+#endif
 static FlowerQueue transitions;
 /* Export present at the pinned raylib 5.5 commit; not assumed across versions. */
 extern struct android_app *GetAndroidApp(void);
@@ -39,26 +42,31 @@ static void on_command(struct android_app *app,int32_t command) {
     if (command==APP_CMD_GAINED_FOCUS) platform_active=true;
 }
 static int32_t on_input(struct android_app *app,AInputEvent *event) {
-    if (AInputEvent_getType(event)==AINPUT_EVENT_TYPE_MOTION) {
-        int action=AMotionEvent_getAction(event), kind=action&AMOTION_EVENT_ACTION_MASK;
-        if (kind==AMOTION_EVENT_ACTION_CANCEL || !platform_active || !app->window) {
+    /* raylib converts native pixels to the centered drawing viewport.
+     * Capture that sample at DOWN, even for a tap between frames. */
+    int32_t handled=previous_input?previous_input(app,event):0;
+    if (AInputEvent_getType(event)!=AINPUT_EVENT_TYPE_MOTION) return handled;
+    int action=AMotionEvent_getAction(event), kind=action&AMOTION_EVENT_ACTION_MASK;
+    size_t count=AMotionEvent_getPointerCount(event);
+    int index=(action&AMOTION_EVENT_ACTION_POINTER_INDEX_MASK)>>AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+    if (kind==AMOTION_EVENT_ACTION_CANCEL || !platform_active || !app->window ||
+        !previous_input || count>8 || (size_t)index>=count) {
+        flower_enqueue(&transitions,(FlowerEvent){.transition=FLOWER_CANCEL});
+    } else if (kind==AMOTION_EVENT_ACTION_UP || kind==AMOTION_EVENT_ACTION_POINTER_UP) {
+        /* raylib has already removed this contact from its array. */
+        FlowerTransition edge=kind==AMOTION_EVENT_ACTION_UP?FLOWER_LAST:FLOWER_LEAVE;
+        flower_enqueue(&transitions,(FlowerEvent){.transition=edge,.id=AMotionEvent_getPointerId(event,index)});
+    } else if (kind==AMOTION_EVENT_ACTION_DOWN || kind==AMOTION_EVENT_ACTION_POINTER_DOWN) {
+        int id=AMotionEvent_getPointerId(event,index);
+        if (index>=GetTouchPointCount() || GetTouchPointId(index)!=id) {
             flower_enqueue(&transitions,(FlowerEvent){.transition=FLOWER_CANCEL});
-        } else if (kind==AMOTION_EVENT_ACTION_UP || kind==AMOTION_EVENT_ACTION_POINTER_UP ||
-                   kind==AMOTION_EVENT_ACTION_DOWN || kind==AMOTION_EVENT_ACTION_POINTER_DOWN) {
-            size_t index=(action&AMOTION_EVENT_ACTION_POINTER_INDEX_MASK)>>AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
-            int width=ANativeWindow_getWidth(app->window), height=ANativeWindow_getHeight(app->window);
-            if (index>=AMotionEvent_getPointerCount(event) || width<1 || height<1)
-                flower_enqueue(&transitions,(FlowerEvent){.transition=FLOWER_CANCEL});
-            else {
-                FlowerTransition edge=kind==AMOTION_EVENT_ACTION_DOWN?FLOWER_FIRST:
-                    kind==AMOTION_EVENT_ACTION_POINTER_DOWN?FLOWER_JOIN:
-                    kind==AMOTION_EVENT_ACTION_UP?FLOWER_LAST:FLOWER_LEAVE;
-                flower_enqueue(&transitions,(FlowerEvent){edge,AMotionEvent_getPointerId(event,index),
-                    AMotionEvent_getX(event,index)/width,AMotionEvent_getY(event,index)/height});
-            }
+            return handled;
         }
+        Vector2 point=GetTouchPosition(index);
+        FlowerTransition edge=kind==AMOTION_EVENT_ACTION_DOWN?FLOWER_FIRST:FLOWER_JOIN;
+        flower_enqueue(&transitions,(FlowerEvent){edge,id,point.x,point.y});
     }
-    return previous_input? previous_input(app,event):0;
+    return handled;
 }
 static void lifecycle_install(void) {
     struct android_app *app=GetAndroidApp();
@@ -149,6 +157,8 @@ static Rectangle pad(int role) {
     return (Rectangle){width*0.42f,height*(0.75f+0.0625f*(role-LIFT)),width*0.16f,height*0.06f};
 }
 static int role_at(Vector2 point) {
+    /* A press in a letterbox margin cannot start a stroke or operate a pad. */
+    if (!(point.x>=0 && point.x<GetScreenWidth() && point.y>=0 && point.y<GetScreenHeight())) return IGNORE;
     if (CheckCollisionPointRec(point,(Rectangle){GetScreenWidth()-140,12,130,56})) return DENSITY;
 #ifdef FLOWER_HAVE_SUBPIXEL
     if (CheckCollisionPointRec(point,(Rectangle){GetScreenWidth()-290,12,130,56})) return SAMPLING;
@@ -180,7 +190,7 @@ static bool touch_frame(Camera3D *camera,float camera_seconds,double growth_seco
         int slot=0;
         while (slot<8 && contacts[slot].role) slot++;
         if (slot==8) { flower_hold_cancel(&hold); continue; }
-        Vector2 point={event.x*GetScreenWidth(),event.y*GetScreenHeight()};
+        Vector2 point={event.x,event.y};
         contacts[slot]=(Contact){.id=event.id,.role=role_at(point),.start=point,.last=point};
         if (contacts[slot].role==DENSITY) display_density=3-display_density;
 #ifdef FLOWER_HAVE_SUBPIXEL
