@@ -100,6 +100,10 @@ jobs:
           --param topology_checker=${{ github.workspace }}/fp/oracle/geometry/flower-metric/topology.pi
           --param realization_checker=${{ github.workspace }}/fp/oracle/geometry/flower-metric/realization.pi
           --param ikefile_identity=sha256:ec9726a4a26bf75b6a8441ab70cf61a17e65b6c3dbe903f4a090b3193e8c040b
+      - name: Match blank measurement paths to both accepted stitch ledgers
+        env:
+          ITHON_PYTHON: ${{ github.workspace }}/fp/foreign-runtime/bin/python
+        run: fp/ithon/ithon fp/source/crochet/check_measurements.pi fp/source/crochet fp/build
       - name: Retain original evidence and printable construction
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

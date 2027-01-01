@@ -25,6 +25,13 @@ non-counting joining slip stitch into its first single crochet. Do not turn.
 The control replaces each increasing round with one child per parent:8,8,8,8.
 Both children of an increase count. The next round after27 is unspecified.
 
+Copy one blank sheet per specimen and loading condition. Pair the increasing
+pattern with handmade-measurements-empty.tsv. Pair the control pattern with
+handmade-control-measurements-empty.tsv. Use the matching instruction SHA-256
+from instruction-digests.tsv and a distinct specimen ID on every recorded row.
+The control paths close S7 to S0, S15 to S8, S23 to S16 and S31 to S24.
+Count the seam once per circuit. Keep the original blank sheets unchanged.
+
 1. Record the construction conditions.
 
 Record maker identifier and date, instruction revision/digest, yarn product,
